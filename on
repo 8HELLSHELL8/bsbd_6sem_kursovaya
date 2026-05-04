@@ -1,0 +1,14 @@
+./setup.sh
+
+echo -n "SuperSecretLabKeyForLABA3ABO1234" > ./keys/wal_pass.txt
+wc -c ./keys/wal_pass.txt
+
+
+
+mkdir -p ./postgres/archive
+sudo chown -R 999:999 ./postgres/archive ./keys/wal_pass.txt
+sudo chmod 700 ./postgres/archive
+sudo chmod 600 ./keys/wal_pass.txt
+docker compose up -d
+docker inspect postgres | grep IP
+

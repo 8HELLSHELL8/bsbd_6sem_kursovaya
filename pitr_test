@@ -1,0 +1,98 @@
+mkdir -p ./postgres/archive
+sudo chown -R 999:999 ./postgres/archive
+
+
+
+#У вас подключён кастомный ./config/postgresql.conf. Добавьте в него следующие строки в конец файла:
+# PITR & Archive settings
+# === PITR & Archive Settings ===
+wal_level = replica
+archive_mode = on
+archive_command = 'gzip -c %p | openssl enc -aes-256-cbc -salt -pass file:/etc/pgcrypto-keys/wal_pass.txt -out /var/lib/postgresql/archive/%f.gz.enc'
+
+#Важно для ИБ: В вашей compose уже проброшена папка ./keys:/etc/pgcrypto-keys:ro. Создайте в хосте файл ./keys/wal_pass.txt с паролем (без лишних пробелов и переводов строк в конце):
+echo -n "SuperSecretLabKeyForLABA3ABO1234" > ./keys/wal_pass.txt
+wc -c ./keys/wal_pass.txt
+sudo chown 999:999 ./keys/wal_pass.txt
+sudo chmod 600 ./keys/wal_pass.txt
+
+#Это безопаснее, чем pass:MySecretPassword в конфиге, и соответствует требованиям лабы.
+
+
+docker exec -it postgres psql -U postgres -d lab4 -c "SHOW data_checksums;" # Должно быть on
+
+docker exec postgres psql -U postgres -d lab4 -c "SELECT pg_reload_conf();"
+docker exec postgres psql -U postgres -d lab4 -c "SHOW archive_mode;"
+# Через 1-2 минуты проверьте архив:
+ls -l ./postgres/archive/
+# Должны появиться файлы вида 000000010000000000000001.gz.enc
+
+
+
+
+
+docker exec -u postgres postgres pg_basebackup -D /tmp/pg_backup -Fp -Xs -P
+
+docker exec -it postgres psql -U postgres -d lab4
+-- 1. Создаем таблицу и вставляем "важные" данные
+CREATE TABLE important_data (id serial PRIMARY KEY, content text, created_at timestamp DEFAULT now());
+INSERT INTO important_data (content) VALUES ('Данные до аварии');
+
+-- 2. 🚨 ОБЯЗАТЕЛЬНО скопируйте вывод в блокнот! Это ваша точка восстановления.
+SELECT now() AS target_time;
+\q
+
+
+2026-04-11 15:39:18.449445+00
+
+
+
+mkdir -p pg_backup_host
+docker cp postgres:/tmp/pg_backup/. /home/anton/bsbd_6sem/lab4/pg_backup_host/
+
+docker compose down
+
+
+
+
+mv ./postgres/data ./postgres/data_broken
+mkdir ./postgres/data
+cp -a /home/anton/bsbd_6sem/lab4/pg_backup_host/. ./postgres/data/
+
+sudo chown -R 999:999 ./postgres/data
+sudo chmod -R 700 ./postgres/data
+
+
+#postgresql.conf
+# ================= PITR RECOVERY =================
+restore_command = 'openssl enc -d -aes-256-cbc -pass file:/etc/pgcrypto-keys/wal_pass.txt -in /var/lib/postgresql/archive/%f.gz.enc | gunzip > %p'
+recovery_target_time = '2026-04-10 08:21:00.655281+00'
+recovery_target_action = 'promote'
+# =================================================
+
+
+
+sudo touch ./postgres/data/recovery.signal
+sudo chown 999:999 ./postgres/data/recovery.signal
+sudo chmod -R a+r ./postgres/archive
+
+
+
+
+# 1. Создаём чистую директорию
+mkdir ./postgres/data
+
+# 2. Копируем бэкап из временной папки
+cp -a /home/anton/bsbd_6sem/lab4/pg_backup_host/. ./postgres/data/
+
+# 3. 🔑 Права (критично!)
+sudo chown -R 999:999 ./postgres/data
+sudo chmod -R 700 ./postgres/data
+
+# 4. Сигнал восстановления (обязательно после копирования!)
+touch ./postgres/data/recovery.signal
+sudo chown 999:999 ./postgres/data/recovery.signal
+
+
+docker compose up -d
+docker logs -f postgres

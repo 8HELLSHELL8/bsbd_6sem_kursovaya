@@ -1,0 +1,5 @@
+docker compose down -v
+sudo rm -rf postgres/data
+sudo rm -rf postgres/archive
+sudo rm -rf postgres/data_broken
+sudo rm -rf postgres/pg_backup_host

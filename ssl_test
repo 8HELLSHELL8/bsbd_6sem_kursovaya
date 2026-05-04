@@ -1,0 +1,47 @@
+
+
+anton@VBOX:~/bsbd_6sem/lab3$ docker compose down -v
+
+anton@VBOX:~/bsbd_6sem/lab3$ docker compose up -d
+
+docker exec -it postgres psql -U postgres -d lab3
+SELECT name, phone FROM ref.person;
+SELECT name, national_id FROM ref.person;
+SELECT name, pgp_sym_decrypt(phone,'SuperSecretLabKeyForLABA3!!!') AS real_phone FROM ref.person;
+SELECT name, pgp_sym_decrypt(national_id,'SuperSecretLabKeyForLABA3!!!') AS real_nat_id FROM ref.person;
+
+
+
+
+
+docker exec -it postgres psql -U postgres -d lab3
+
+\timing
+
+CREATE TABLE perf_test (
+    id SERIAL PRIMARY KEY, 
+    data TEXT, 
+    data_enc BYTEA
+);
+
+INSERT INTO perf_test (data) 
+SELECT 'text' || g 
+FROM generate_series(1, 1000) g;
+
+DELETE FROM perf_test;
+
+INSERT INTO perf_test (data_enc) FROM generate_series(1, 1000) g;
+
+
+
+
+INSERT INTO perf_test (data_enc)
+SELECT 
+    encrypt_asymmetric('PASSPORT_' || g)
+FROM generate_series(1, 1000) g;
+
+
+INSERT INTO perf_test (data_enc)
+SELECT 
+    encrypt_symmetric('+7-999-' || LPAD(g::text, 3, '0') || '-00-00')
+FROM generate_series(1, 1000) g;
